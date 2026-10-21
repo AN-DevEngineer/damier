@@ -27,8 +27,9 @@ plateau entre amis.
   Une rafle commencée se termine avec le même pion.
 - **Les pièces prises quittent le plateau à la fin du coup.** Pendant une
   rafle, on ne peut ni les sauter deux fois, ni passer dessus, ni s'y poser.
-- **Promotion** : un pion qui termine son coup sur la dernière rangée devient
-  dame. Pendant une rafle, il reste pion.
+- **Promotion** : un pion qui atteint la dernière rangée devient dame
+  immédiatement, même au milieu d'une rafle. Il poursuit alors comme dame et
+  choisit sa case d'arrivée.
 - **Règle maison** : un joueur qui n'a plus qu'un pion le voit promu en dame.
 - **Fin de partie** : victoire si l'adversaire n'a plus de pièce ou ne peut
   plus jouer. Nulle s'il reste un pion contre un pion sans prise possible, ou
@@ -131,7 +132,7 @@ flutter test
 ```
 
 Les tests couvrent notamment : prise obligatoire, prise libre (simple ou
-rafle), promotion en fin de coup, dame à longue portée, pièces prises qui
+rafle), promotion en cours de rafle avec choix de la case d'arrivée, dame à longue portée, pièces prises qui
 bloquent le passage, nulle à un contre un, alignement par le centre au 3×3,
 et le fait que l'IA joue toujours un coup légal.
 

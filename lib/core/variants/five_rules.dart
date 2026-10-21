@@ -25,8 +25,9 @@ class _Capture {
 ///   En revanche une rafle commencée doit être terminée avec le même pion.
 /// - Les pièces prises ne quittent le plateau qu'à la fin du coup : on ne peut
 ///   ni les sauter deux fois, ni passer dessus, ni s'y poser.
-/// - Un pion qui termine son coup sur la dernière rangée devient dame.
-///   Pendant une rafle il reste pion : il ne peut pas reprendre comme dame.
+/// - Un pion qui atteint la dernière rangée devient dame immédiatement, même
+///   au milieu d'une rafle : il poursuit alors comme dame et choisit sa case
+///   d'arrivée.
 /// - Un joueur qui n'a plus qu'un pion le voit promu en dame.
 /// - Fin : plus de pièce, adversaire bloqué, ou 1 contre 1 sans prise (nulle).
 ///   Nulle aussi après [quietLimit] coups de dames sans prise.
@@ -215,12 +216,16 @@ class FiveRules extends GameRules {
     }
 
     for (final step in steps) {
+      // Un pion qui atteint la dernière rangée devient dame tout de suite et
+      // poursuit la rafle comme dame (avec le choix de sa case d'arrivée).
+      final becomesKing =
+          !piece.isKing && step.landing.row == promotionRow(player);
+      final nextPiece = becomesKing ? piece.promoted : piece;
       // La pièce prise reste sur le plateau jusqu'à la fin du coup (elle est
       // dans `taken`) : seule la pièce qui joue se déplace.
-      // Pas de promotion en cours de rafle : le pion continue comme pion.
       final nextBoard = board.update((cells) {
         cells[board.indexOf(current)] = null;
-        cells[board.indexOf(step.landing)] = piece;
+        cells[board.indexOf(step.landing)] = nextPiece;
       });
       path.add(step.landing);
       taken.add(step.captured);
@@ -228,7 +233,7 @@ class FiveRules extends GameRules {
         board: nextBoard,
         player: player,
         current: step.landing,
-        piece: piece,
+        piece: nextPiece,
         path: path,
         taken: taken,
         out: out,
@@ -248,9 +253,10 @@ class FiveRules extends GameRules {
     final source = state.board;
     final moving = source.at(move.from)!;
 
-    // Promotion uniquement à la fin du coup, si le pion s'arrête sur la
-    // dernière rangée.
-    final promotes = !moving.isKing && move.to.row == promotionRow(player);
+    // Promotion dès que le chemin touche la dernière rangée (même si la rafle
+    // se poursuit ensuite et que la pièce termine ailleurs).
+    final promotes = !moving.isKing &&
+        move.path.skip(1).any((p) => p.row == promotionRow(player));
     final movedPiece = promotes ? moving.promoted : moving;
 
     var board = source.update((cells) {
