@@ -8,9 +8,8 @@ Particularité du 5×5 : **la prise est obligatoire, mais le joueur choisit
 laquelle**. Rien n'impose de prendre le maximum de pièces, comme sur un vrai
 plateau entre amis.
 
-> **Statut** : version 0.1.0, en développement. Testée sur Android en mode
-> debug. Le build release a un problème connu (voir
-> [Problèmes connus](#problèmes-connus)).
+> **Statut** : version 0.1.0, en développement. Testée sur Android en modes
+> debug et release.
 
 ## Les deux jeux
 
@@ -61,15 +60,30 @@ implémentées dans `lib/core/variants/`. Un changement de règle doit toujours
 - Statistiques (victoires, défaites, nulles, parties à deux).
 - Trois thèmes de plateau : Noyer, Ardoise, Émeraude. Pions dessinés en code,
   sans image.
+- Icône et écran de démarrage personnalisés, cohérents avec la palette.
 - Vibrations et aides visuelles réglables.
 
 ### Niveaux de l'ordinateur
 
-| Niveau | 5×5 | 3×3 |
-|---|---|---|
-| Facile | 1 coup d'avance, 35 % de coups au hasard | idem |
-| Moyen | 3 coups, 8 % d'erreurs | 4 coups, 8 % d'erreurs |
-| Difficile | jusqu'à 8 coups, 1,8 s maximum | jusqu'à 9 coups, 1,8 s maximum |
+**Damier 5×5** (recherche négamax, `lib/core/ai/negamax_ai.dart`)
+
+| Niveau    | Comportement                             |
+| --------- | ---------------------------------------- |
+| Facile    | 1 coup d'avance, 35 % de coups au hasard |
+| Moyen     | 3 coups d'avance, 8 % d'erreurs          |
+| Difficile | jusqu'à 8 coups d'avance, 1,8 s maximum |
+
+**Trio 3×3** (profils de comportement, `lib/core/ai/three_ai.dart`)
+
+| Niveau    | Comportement                                                                                                                                                                             |
+| --------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Facile    | Bloque toujours vos menaces à la pose, puis déplace presque au hasard (parfois un coup réfléchi). Ne prend pas toujours une victoire visible (6 fois sur 10).                        |
+| Moyen     | Prend toute victoire visible et construit ses lignes, mais ne bloque vos menaces qu'une fois sur deux environ. Ne regarde que ce que son coup construit pour lui, avec quelques erreurs. |
+| Difficile | Jeu parfait (jusqu'à 9 coups d'avance, 1,8 s maximum), avec de rares erreurs plausibles (6 % des coups) : un coup moins bon mais jamais une gaffe immédiate.                           |
+
+Les réglages sont des constantes dans `ThreeProfile` (`three_ai.dart`) et dans
+`AiFactory` (`ai_factory.dart`) : probabilité de prendre une victoire, de
+bloquer, de jouer au hasard, profondeur de recherche.
 
 ## Démarrer
 
@@ -79,13 +93,23 @@ implémentées dans `lib/core/variants/`. Un changement de règle doit toujours
 - JDK 17 (nécessaire à Gradle pour le build Android)
 - Un téléphone Android avec le débogage USB activé, ou un émulateur
 
+> **Attention sur Linux** : ne pas installer `adb` via apt (`adb`,
+> `android-sdk-platform-tools`). Le paquet système crée un second binaire
+> en conflit avec celui du SDK Android, ce qui rend la détection d'appareil
+> imprévisible (`flutter doctor` signale « Multiple adb binaries found »).
+> Utiliser uniquement `$ANDROID_HOME/platform-tools/adb`. Le paquet
+> `android-udev-rules`, en revanche, reste utile pour l'accès USB sans `sudo`
+> et peut être installé seul :
+> `sudo apt install android-udev-rules`.
+
 ### Commandes
 
 ```bash
-flutter pub get      # dépendances
-flutter run          # lance l'application (debug)
-flutter test         # tests
-flutter analyze      # analyse statique
+flutter pub get          # dépendances
+flutter run              # lance l'application (debug)
+flutter run --release    # lance l'application (release, R8 activé)
+flutter test             # tests
+flutter analyze          # analyse statique
 ```
 
 ## Architecture
@@ -106,6 +130,8 @@ lib/
 │   └── profile/           # statistiques et réglages
 ├── services/              # réglages, statistiques, sauvegarde, publicité
 └── shared/widgets/        # boutons, cartes, sélecteurs
+assets/
+└── icon/                  # sources des icônes (lues par les outils, non embarquées)
 test/                      # règles, IA, écran d'accueil
 ```
 
@@ -132,9 +158,10 @@ flutter test
 ```
 
 Les tests couvrent notamment : prise obligatoire, prise libre (simple ou
-rafle), promotion en cours de rafle avec choix de la case d'arrivée, dame à longue portée, pièces prises qui
-bloquent le passage, nulle à un contre un, alignement par le centre au 3×3,
-et le fait que l'IA joue toujours un coup légal.
+rafle), promotion en cours de rafle avec choix de la case d'arrivée, dame à
+longue portée, pièces prises qui bloquent le passage, nulle à un contre un,
+alignement par le centre au 3×3, et le fait que l'IA joue toujours un coup
+légal.
 
 **Règle du projet** : toute modification des règles s'accompagne d'un test qui
 reproduit la position en cause, dans son propre commit.
@@ -148,13 +175,67 @@ flutter build appbundle --release --split-debug-info=build/symbols
 
 Gardez le dossier `build/symbols` : il sert à relire les rapports de plantage.
 
+Le build release s'exécute avec R8 activé (`isMinifyEnabled = true` côté
+Gradle). Les règles ProGuard nécessaires sont fournies par les plugins ; il
+n'y a rien à ajouter côté projet.
+
+### Icône et écran de démarrage
+
+Icône de lancement (legacy + adaptative) et splash sont générés par
+`flutter_launcher_icons` et `flutter_native_splash`, déclarés en
+`dev_dependencies`. Configuration complète dans `pubspec.yaml`.
+
+Sources :
+
+- `assets/icon/icon.png` : icône legacy et image du splash ;
+- `assets/icon/icon_foreground.png` : calque avant de l'icône adaptative.
+
+Règles à respecter :
+
+- **Ne pas déclarer `assets/icon/` sous `flutter.assets:`.** Les fichiers sont
+  lus par les outils au moment de la génération, pas au runtime ; les embarquer
+  ajoute plusieurs mégaoctets à l'APK pour rien.
+- **Garder les sources à 768×768 px maximum** et les compresser
+  (`pngquant --quality=80-95 --ext .png --force --skip-if-larger assets/icon/*.png`).
+  Au-delà, les copies générées pour chaque densité d'écran gonflent l'APK.
+- **`flutter_launcher_icons` et `flutter_native_splash` restent en
+  `dev_dependencies`.** En `dependencies`, leurs dépendances transitives sont
+  embarquées dans l'APK.
+
+Régénérer après tout changement d'image :
+
+```bash
+dart run flutter_launcher_icons
+dart run flutter_native_splash:create
+flutter clean
+flutter build apk --release --analyze-size --target-platform android-arm64
+```
+
 ### Taille
 
-APK release arm64, mesuré avec `flutter run --release` : **18,9 Mo**. Le moteur
-Flutter occupe l'essentiel ; le code de l'application pèse environ 134 Ko. Le
-budget visé est de 20 Mo : la marge restante est faible et le SDK de publicité
-risque de la dépasser. Mesurer avant et après chaque ajout important
-(`flutter build apk --analyze-size --target-platform android-arm64`).
+APK release arm64, mesuré avec `flutter build apk --analyze-size` :
+**19,4 Mo** (contre 18,9 Mo sans icône ni splash personnalisés ; l'écart
+correspond aux fichiers natifs générés, c'est attendu).
+
+Décomposition indicative :
+
+| Part                                                | Poids   |
+| --------------------------------------------------- | ------- |
+| `lib/arm64-v8a` (moteur Flutter + JNI + code app) | ~16 Mo  |
+| `res/` (icônes + splash toutes densités)        | ~1,1 Mo |
+| `classes.dex`, `resources.arsc`, divers         | ~500 Ko |
+| `assets/flutter_assets`                           | ~120 Ko |
+
+Le moteur Flutter occupe l'essentiel ; le code de l'application pèse environ
+134 Ko. Le budget visé est de **20 Mo**. La marge est mince et le SDK de
+publicité risque de la dépasser. Mesurer avant et après chaque ajout important :
+
+```bash
+flutter build apk --release --analyze-size --target-platform android-arm64
+```
+
+Si la taille déborde : réduire les sources d'icône/splash (voir ci-dessus),
+ou simplifier le splash (logo à plat, sans dégradé) pour gagner 1 à 2 Mo.
 
 ### Avant publication
 
@@ -167,23 +248,79 @@ risque de la dépasser. Mesurer avant et après chaque ajout important
 - Publier en **AAB** : la taille de téléchargement dépend de l'architecture du
   téléphone.
 
-## Problèmes connus
+## Points à surveiller
 
-- **Build release bloqué sur l'écran de démarrage.** Au lancement,
-  `SharedPreferences.getInstance()` échoue avec un `NoSuchMethodError`
-  (`SharedPreferencesApiRegistrar.getAll`). Le projet utilise
-  `shared_preferences_android` 2.5.0, qui ajoute la dépendance `jni`. Le mode
-  debug n'est pas touché. Pistes, dans l'ordre :
-  1. fixer `shared_preferences_android` à `2.4.28` avec `dependency_overrides` ;
-  2. désactiver R8 dans le bloc `release` de `android/app/build.gradle.kts`
-     (`isMinifyEnabled = false`, `isShrinkResources = false`) ;
-  3. rendre le démarrage robuste (message d'erreur au lieu d'un écran bloqué).
+- **`shared_preferences_android` est épinglé** à `^2.5.2` en dépendance
+  directe, en contournement d'un bug de la 2.5.0 avec R8 (voir
+  [Correctif 1](#correctif-1--démarrage-bloqué-en-release)). Ne pas retirer
+  cette ligne sans vérifier que
+  `flutter pub deps | grep shared_preferences_android` n'affiche plus la
+  version 2.5.0 en transitif.
+- **Taille de l'APK** proche du budget : mesurer avant chaque ajout lourd.
 
-  Statut : non résolu. À régler avant toute publication.
+## Correctifs appliqués
+
+Historique synthétique des bugs corrigés et de leurs causes, utile en cas de
+régression ou de revue de code.
+
+### Correctif 1 : démarrage bloqué en release
+
+**Symptôme** : `flutter run --release` compile, installe, mais l'application
+reste bloquée sur l'écran de démarrage. Log :
+`NoSuchMethodError` sur `SharedPreferencesApiRegistrar.getAll(...)`. Le mode
+debug n'est pas affecté.
+
+**Cause** : `shared_preferences_android 2.5.0` (tiré transitivement, et qui
+ajoute la dépendance `jni`) contient du code Kotlin/JNI dont les classes sont
+renommées par R8 au build release. Le plugin n'incluait pas les règles
+ProGuard « keep » nécessaires.
+
+**Correctif** : dépendance directe `shared_preferences_android: ^2.5.2` dans
+`pubspec.yaml` (les règles correctes sont incluses depuis 2.5.2).
+
+**Alternatives écartées** : rétrograder à 2.4.28 via `dependency_overrides`
+(fragile à la prochaine mise à jour de `shared_preferences`) ; désactiver R8
+(repousse le problème et gonfle l'APK) ; rendre le démarrage robuste avec un
+message d'erreur (utile, mais ne corrige pas la cause).
+
+### Correctif 2 : warning `flutter doctor` « Multiple adb binaries »
+
+**Symptôme** : `flutter doctor` signale deux binaires `adb` en conflit, avec
+risque de détection d'appareil imprévisible.
+
+**Cause** : paquet apt `adb` installé en parallèle du SDK Android.
+
+**Correctif** (système, hors projet) :
+
+```bash
+adb kill-server
+sudo apt remove adb
+sudo apt-mark manual android-udev-rules   # préserve l'accès USB sans sudo
+sudo apt autoremove
+```
+
+**Vérification** : `which -a adb` doit afficher un seul chemin, celui du SDK.
+
+### Correctif 3 : APK passé de 18,9 à 30,6 Mo
+
+**Symptôme** : ajout des icônes et du splash, puis APK release qui double
+presque de taille.
+
+**Causes** :
+
+1. `assets/icon/` déclaré sous `flutter.assets:` : sources embarquées (~3 Mo).
+2. Outils en `dependencies` au lieu de `dev_dependencies` : dépendances
+   transitives incluses.
+3. Sources PNG non compressées (1,7 Mo et 1,1 Mo pour du 1254×1254), recopiées
+   pour chaque densité d'écran.
+
+**Correctif** : retrait de l'asset, déplacement des outils en
+`dev_dependencies`, compression `pngquant`, redimensionnement à 768×768.
+
+**Résultat** : 30,6 Mo → **19,4 Mo**.
 
 ## Feuille de route
 
-- Résoudre le build release (ci-dessus).
 - Remplacer les pions dessinés par les images du projet (un seul fichier à
   modifier : `lib/features/game/widgets/piece_view.dart`).
 - Publicité (AdMob) derrière `AdService`, avec mesure de l'impact sur la taille.

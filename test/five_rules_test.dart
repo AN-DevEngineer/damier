@@ -80,10 +80,10 @@ void main() {
     expect(next.result?.reason, EndReason.lastPieces);
   });
 
-  test('pas de promotion en cours de rafle : pas de saut arrière après la dernière rangée', () {
-    // Scénario de la capture d'écran. Le pion blanc (2,0) saute (2,1), puis
-    // (3,2) et s'arrête sur la dernière rangée (4,2). Il ne doit PAS reprendre
-    // comme dame le pion noir (1,2) en remontant.
+  test('promotion en cours de rafle : la dame ne repasse pas sur la pièce qu\'elle vient de prendre', () {
+    // Le pion blanc (2,0) prend (2,1) puis (3,2) et atteint la dernière rangée
+    // (4,2) : il devient dame. Il ne peut PAS remonter prendre (1,2), car la
+    // pièce (3,2) vient d'être prise et bloque le passage.
     final s = rules.stateFor(
       board(['....b', '..b..', 'wb...', '..b..', '.....']),
       Player.white,
@@ -93,10 +93,28 @@ void main() {
     expect(move.captured, [const Position(2, 1), const Position(3, 2)]);
     expect(move.to, const Position(4, 2));
 
-    // Promotion à la fin du coup.
     final next = rules.apply(s, move);
     expect(next.board.at(const Position(4, 2))!.isKing, isTrue);
     expect(next.board.at(const Position(1, 2)), isNotNull);
+  });
+
+  test('pion promu en cours de rafle : la dame choisit sa case d\'arrivée', () {
+    // Capture d'écran : le pion noir (2,0) prend (1,0), arrive en (0,0) (dernière
+    // rangée) et devient dame. Il doit ensuite prendre (0,1) et pouvoir se poser
+    // sur (0,2), (0,3) ou (0,4).
+    final s = rules.stateFor(
+      board(['.w...', 'w....', 'b...b', 'b....', 'W....']),
+      Player.black,
+    );
+    expect(s.legalMoves.length, 3);
+    expect(
+      s.legalMoves.map((m) => m.to).toSet(),
+      {const Position(0, 2), const Position(0, 3), const Position(0, 4)},
+    );
+    for (final m in s.legalMoves) {
+      expect(m.captured, [const Position(1, 0), const Position(0, 1)]);
+      expect(m.path[1], const Position(0, 0));
+    }
   });
 
   test('une dame ne passe pas sur une pièce déjà prise dans la même rafle', () {

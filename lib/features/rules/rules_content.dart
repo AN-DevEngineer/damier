@@ -28,8 +28,8 @@ const Map<GameVariant, List<_Section>> _rules = {
     ),
     _Section(
       'Les dames',
-      'Un pion qui termine son coup sur la dernière rangée devient dame ; pendant une '
-          'rafle il reste pion. La dame se déplace en ligne '
+      'Un pion qui atteint la dernière rangée devient dame tout de suite, même au '
+          'milieu d\'une rafle, et poursuit alors comme dame. La dame se déplace en ligne '
           'droite, dans les quatre directions, sur autant de cases libres qu\'elle veut. '
           'Elle prend à distance et peut se poser sur n\'importe quelle case libre derrière '
           'la pièce prise. Un joueur qui n\'a plus qu\'un pion le voit devenir dame.',
