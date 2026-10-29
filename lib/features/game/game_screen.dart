@@ -129,7 +129,7 @@ class _GameScreenState extends State<GameScreen> {
                   const SizedBox(height: 14),
                   Expanded(
                     child: BoardView(
-                      controller: controller,
+                      driver: controller,
                       theme: theme,
                       showHints: services.settings.showHints,
                     ),

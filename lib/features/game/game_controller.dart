@@ -5,42 +5,24 @@ import 'package:damier/core/engine/board.dart';
 import 'package:damier/core/engine/game_result.dart';
 import 'package:damier/core/engine/game_state.dart';
 import 'package:damier/core/engine/move.dart';
+import 'package:damier/core/engine/player.dart';
 import 'package:damier/core/engine/position.dart';
 import 'package:damier/core/engine/rules.dart';
+import 'package:damier/features/game/board_driver.dart';
 import 'package:damier/features/game/game_config.dart';
+import 'package:damier/features/game/move_animation.dart';
+import 'package:damier/features/game/move_selection.dart';
 import 'package:damier/services/app_services.dart';
 import 'package:damier/services/stats_service.dart';
 import 'package:flutter/foundation.dart';
 
-/// Le dernier coup joué, pour que le plateau l'anime.
-class MoveAnimation {
-  const MoveAnimation({
-    required this.id,
-    required this.move,
-    required this.before,
-  });
-
-  final int id;
-  final Move move;
-
-  /// Plateau AVANT le coup (pour dessiner les pièces prises qui disparaissent).
-  final Board before;
-}
-
-/// Une case proposée au joueur.
-class TargetHint {
-  const TargetHint(this.position, {required this.isCapture});
-
-  final Position position;
-  final bool isCapture;
-}
-
 /// Orchestre une partie : sélection, coups, annulation, IA, sauvegarde, stats.
 ///
-/// Le joueur construit son coup case par case : il touche un pion, puis chaque
-/// case d'atterrissage (une seule pour un déplacement, plusieurs pour une rafle).
-/// Tous les coups légaux viennent de `GameState.legalMoves`.
-class GameController extends ChangeNotifier {
+/// Le joueur construit son coup case par case (voir [MoveSelection]) : il touche
+/// un pion, puis chaque case d'atterrissage (une seule pour un déplacement,
+/// plusieurs pour une rafle). Tous les coups légaux viennent de
+/// `GameState.legalMoves`.
+class GameController extends ChangeNotifier implements BoardDriver {
   GameController({required this.config, required this.services}) {
     rules = config.variant.rules;
     _state = rules.initialState();
@@ -59,10 +41,8 @@ class GameController extends ChangeNotifier {
   final List<GameState> _history = []; // _history[i] = état avant _moves[i]
   final List<Move> _moves = [];
 
-  // Sélection en cours.
-  Position? _origin;
-  List<Move> _candidates = [];
-  int _step = 0;
+  // Sélection en cours (construction du coup case par case).
+  final MoveSelection _selection = MoveSelection();
 
   // IA.
   bool _aiThinking = false;
@@ -82,59 +62,51 @@ class GameController extends ChangeNotifier {
   // ---------------------------------------------------------------------------
 
   GameState get state => _state;
+  @override
   Board get board => _state.board;
   GameResult? get result => _state.result;
   bool get isOver => _state.isOver;
   bool get aiThinking => _aiThinking;
+  @override
   MoveAnimation? get animation => _animation;
   String? get notice => _notice;
-  Position? get origin => _origin;
+  @override
+  Position? get origin => _selection.origin;
   int get movesPlayed => _moves.length;
+  @override
   Move? get lastMove => _moves.isEmpty ? null : _moves.last;
+
+  /// Camp affiché en bas de l'écran.
+  @override
+  Player get bottomSide => config.bottomSide;
 
   bool get isHumanTurn =>
       !isOver &&
       (config.mode == OpponentMode.friend || _state.turn == config.humanSide);
 
-  bool get isPlacementPhase =>
-      _state.legalMoves.isNotEmpty && _state.legalMoves.first.isPlacement;
+  bool get isPlacementPhase => MoveSelection.isPlacementPhase(_state);
 
-  bool get mustCapture =>
-      _state.legalMoves.isNotEmpty && _state.legalMoves.first.isCapture;
+  @override
+  bool get mustCapture => MoveSelection.mustCapture(_state);
 
-  bool get isMidChain => _step > 0;
+  bool get isMidChain => _selection.isMidChain;
 
   /// Cases déjà atteintes pendant une rafle en cours (hors case de départ).
-  List<Position> get trail {
-    if (_step == 0 || _candidates.isEmpty) return const [];
-    return _candidates.first.path.sublist(1, _step + 1);
-  }
+  @override
+  List<Position> get trail => _selection.trail;
 
   /// Pions qui ont au moins un coup (utile pour signaler la prise obligatoire).
+  @override
   Set<Position> get movableOrigins {
-    if (!isHumanTurn || isPlacementPhase) return const {};
-    return _state.legalMoves.map((m) => m.from).toSet();
+    if (!isHumanTurn) return const {};
+    return MoveSelection.movableOrigins(_state);
   }
 
   /// Cases à afficher comme destinations possibles.
+  @override
   List<TargetHint> get targets {
     if (!isHumanTurn || _aiThinking) return const [];
-    if (isPlacementPhase) {
-      return _state.legalMoves
-          .map((m) => TargetHint(m.to, isCapture: false))
-          .toList();
-    }
-    if (_candidates.isEmpty) return const [];
-    final seen = <Position, bool>{};
-    for (final m in _candidates) {
-      if (m.path.length > _step + 1) {
-        final p = m.path[_step + 1];
-        seen[p] = (seen[p] ?? false) || m.isCapture;
-      }
-    }
-    return seen.entries
-        .map((e) => TargetHint(e.key, isCapture: e.value))
-        .toList();
+    return _selection.targets(_state);
   }
 
   bool get canUndo => !isOver && !_aiThinking && _undoIndex() >= 0;
@@ -148,73 +120,22 @@ class GameController extends ChangeNotifier {
     _runAiIfNeeded();
   }
 
+  @override
   void onCellTap(Position p) {
     if (!isHumanTurn || _aiThinking) return;
-    final legal = _state.legalMoves;
-    if (legal.isEmpty) return;
-
-    // Phase de placement (3x3).
-    if (isPlacementPhase) {
-      final move = _first(legal, (m) => m.to == p);
-      if (move != null) {
-        _commit(move);
-      } else {
-        _flash('Cette case est occupée');
-      }
-      return;
-    }
-
-    // Choix de la prochaine case du coup en cours.
-    if (_candidates.isNotEmpty) {
-      final next = _candidates
-          .where((m) => m.path.length > _step + 1 && m.path[_step + 1] == p)
-          .toList();
-      if (next.isNotEmpty) {
-        _candidates = next;
-        _step++;
-        final done = _first(next, (m) => m.path.length == _step + 1);
-        if (done != null) {
-          _commit(done);
-        } else {
-          services.settings.tap();
-          notifyListeners();
-        }
+    final tapResult = _selection.tap(p, _state);
+    switch (tapResult.outcome) {
+      case SelectionOutcome.ignored:
         return;
-      }
-      if (_step > 0) {
-        _flash('Terminez la rafle avec le même pion');
-        return;
-      }
-    }
-
-    // Sélection d'un pion.
-    final piece = _state.board.at(p);
-    if (piece != null && piece.owner == _state.turn) {
-      final moves = legal.where((m) => m.from == p).toList();
-      if (moves.isEmpty) {
-        _clearSelection();
-        _flash(mustCapture
-            ? 'Prise obligatoire : jouez un pion qui peut prendre'
-            : 'Ce pion ne peut pas bouger');
-        return;
-      }
-      if (_origin == p && _step == 0) {
-        _clearSelection();
+      case SelectionOutcome.changed:
+        services.settings.tap();
         notifyListeners();
-        return;
-      }
-      _origin = p;
-      _candidates = moves;
-      _step = 0;
-      services.settings.tap();
-      notifyListeners();
-      return;
-    }
-
-    // Touche ailleurs : on désélectionne.
-    if (_origin != null) {
-      _clearSelection();
-      notifyListeners();
+      case SelectionOutcome.cleared:
+        notifyListeners();
+      case SelectionOutcome.completed:
+        _commit(tapResult.move!);
+      case SelectionOutcome.rejected:
+        _flash(tapResult.message!);
     }
   }
 
@@ -262,18 +183,7 @@ class GameController extends ChangeNotifier {
     return -1;
   }
 
-  Move? _first(Iterable<Move> moves, bool Function(Move) test) {
-    for (final m in moves) {
-      if (test(m)) return m;
-    }
-    return null;
-  }
-
-  void _clearSelection() {
-    _origin = null;
-    _candidates = [];
-    _step = 0;
-  }
+  void _clearSelection() => _selection.clear();
 
   void _commit(Move move) {
     final before = _state;

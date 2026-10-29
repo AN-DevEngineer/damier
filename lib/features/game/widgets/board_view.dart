@@ -4,24 +4,25 @@ import 'package:damier/app/theme/app_theme.dart';
 import 'package:damier/app/theme/board_themes.dart';
 import 'package:damier/core/engine/player.dart';
 import 'package:damier/core/engine/position.dart';
-import 'package:damier/features/game/game_controller.dart';
+import 'package:damier/features/game/board_driver.dart';
+import 'package:damier/features/game/move_animation.dart';
 import 'package:damier/features/game/widgets/board_frame.dart';
 import 'package:damier/features/game/widgets/board_geometry.dart';
 import 'package:damier/features/game/widgets/board_painter.dart';
 import 'package:damier/features/game/widgets/piece_view.dart';
 import 'package:flutter/material.dart';
 
-/// Plateau de jeu interactif : dessine l'état du contrôleur, relaie les
+/// Plateau interactif : dessine l'état du [BoardDriver] (partie ou puzzle), relaie les
 /// touches et anime chaque coup (glissement, rafle, pièces prises qui s'effacent).
 class BoardView extends StatefulWidget {
   const BoardView({
     super.key,
-    required this.controller,
+    required this.driver,
     required this.theme,
     required this.showHints,
   });
 
-  final GameController controller;
+  final BoardDriver driver;
   final BoardTheme theme;
   final bool showHints;
 
@@ -41,28 +42,28 @@ class _BoardViewState extends State<BoardView>
   void initState() {
     super.initState();
     _anim = AnimationController(vsync: this);
-    _seenId = widget.controller.animation?.id ?? 0;
-    widget.controller.addListener(_onController);
+    _seenId = widget.driver.animation?.id ?? 0;
+    widget.driver.addListener(_onDriverChanged);
   }
 
   @override
   void didUpdateWidget(BoardView oldWidget) {
     super.didUpdateWidget(oldWidget);
-    if (oldWidget.controller != widget.controller) {
-      oldWidget.controller.removeListener(_onController);
-      widget.controller.addListener(_onController);
+    if (oldWidget.driver != widget.driver) {
+      oldWidget.driver.removeListener(_onDriverChanged);
+      widget.driver.addListener(_onDriverChanged);
     }
   }
 
   @override
   void dispose() {
-    widget.controller.removeListener(_onController);
+    widget.driver.removeListener(_onDriverChanged);
     _anim.dispose();
     super.dispose();
   }
 
-  void _onController() {
-    final a = widget.controller.animation;
+  void _onDriverChanged() {
+    final a = widget.driver.animation;
     if (a == null) {
       if (_playing != null && mounted) {
         _anim.stop();
@@ -84,7 +85,7 @@ class _BoardViewState extends State<BoardView>
   @override
   Widget build(BuildContext context) {
     return ListenableBuilder(
-      listenable: widget.controller,
+      listenable: widget.driver,
       builder: (context, _) {
         return LayoutBuilder(
           builder: (context, constraints) {
@@ -103,14 +104,14 @@ class _BoardViewState extends State<BoardView>
   }
 
   Widget _buildInner(double inner) {
-    final c = widget.controller;
+    final c = widget.driver;
     final board = c.board;
     final n = board.size;
     final theme = widget.theme;
     final geo = BoardGeometry(
       size: n,
       inner: inner,
-      rotate: c.config.bottomSide == Player.white,
+      rotate: c.bottomSide == Player.white,
     );
     final cell = geo.cell;
     final pieceSize = cell * 0.8;
@@ -321,7 +322,7 @@ class _BoardViewState extends State<BoardView>
     }
 
     // Pièce qui joue.
-    final piece = widget.controller.board.at(move.to);
+    final piece = widget.driver.board.at(move.to);
     if (piece != null) {
       Offset pos;
       double scale = 1.0;

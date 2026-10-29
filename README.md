@@ -29,7 +29,11 @@ plateau entre amis.
 - **Promotion** : un pion qui atteint la dernière rangée devient dame
   immédiatement, même au milieu d'une rafle. Il poursuit alors comme dame et
   choisit sa case d'arrivée.
-- **Règle maison** : un joueur qui n'a plus qu'un pion le voit promu en dame.
+- **Règle maison du dernier pion** : un joueur qui n'a plus qu'un pion le voit
+  promu en dame aussitôt. C'est la signature du jeu : on peut sacrifier ses
+  pions un à un pour couronner le dernier, et l'ordinateur sait le faire (voir
+  le puzzle « L'avantage du dernier pion »). Inversement, avant de laisser un
+  seul pion à l'adversaire, regardez ce que sa dame pourra prendre.
 - **Fin de partie** : victoire si l'adversaire n'a plus de pièce ou ne peut
   plus jouer. Nulle s'il reste un pion contre un pion sans prise possible, ou
   après 40 coups de dames sans prise.
@@ -122,7 +126,8 @@ lib/
 ├── core/                  # logique de jeu : Dart pur, aucun import Flutter
 │   ├── engine/            # Player, Position, Piece, Board, Move, GameState, GameRules
 │   ├── variants/          # five_rules.dart, three_rules.dart, variant.dart
-│   └── ai/                # recherche négamax, évaluateurs, niveaux, isolate
+│   ├── ai/                # recherche négamax, IA du 3×3, évaluateurs, niveaux, isolate
+│   └── puzzles/           # notation, modèle, solveur, vérificateur, catalogue
 ├── features/
 │   ├── home/              # accueil, réglages avant partie, navigation
 │   ├── game/              # contrôleur de partie, écran de jeu, plateau
@@ -132,7 +137,7 @@ lib/
 └── shared/widgets/        # boutons, cartes, sélecteurs
 assets/
 └── icon/                  # sources des icônes (lues par les outils, non embarquées)
-test/                      # règles, IA, écran d'accueil
+test/                      # règles, IA, puzzles, écran d'accueil
 ```
 
 Principes :
@@ -148,8 +153,62 @@ Principes :
 - **Sauvegarde par rejeu.** La partie en cours est enregistrée sous forme de
   liste de coups ; à la reprise, ils sont rejoués, ce qui reconstruit aussi
   l'historique pour « Annuler ».
+- **Puzzles prouvés par le moteur.** Chaque puzzle est rejoué avec les vraies
+  règles dans les tests : si une règle change, les tests nomment les puzzles à
+  corriger.
 - **Publicité isolée.** Tout passe par `AdService` (`services/ads/`). Aucun
   SDK n'est branché pour l'instant.
+
+## Puzzles (en cours de développement)
+
+**Avancement** : le moteur des puzzles est terminé et testé (notation, modèle,
+solveur, vérificateur, catalogue de trois puzzles). Il reste à les rendre
+jouables dans l'application (écran de puzzle, onglet *Défis*, progression
+sauvegardée), puis à écrire l'outil qui génère des candidats.
+
+Les puzzles vivent dans `lib/core/puzzles/` (Dart pur, sans Flutter). Chacun est
+**prouvé par le vrai moteur** dans `test/puzzles/`.
+
+Deux catégories : *Dominer le jeu* (obtenir un avantage matériel garanti) et
+*Gagner la partie* (victoire forcée). Chaque puzzle a aussi une difficulté
+(débutant, intermédiaire, expert), des thèmes (le dernier pion, sacrifice, punir
+une faute, provocation) et une **idée** : l'explication de l'expert.
+
+| Puzzle | Catégorie | Thème | Difficulté |
+| ------ | --------- | ----- | ---------- |
+| La faute silencieuse | Dominer le jeu | punir, sacrifice | intermédiaire |
+| Provoquer l'erreur | Dominer le jeu | provocation, sacrifice | intermédiaire |
+| L'avantage du dernier pion | Gagner la partie | le dernier pion, sacrifice | expert |
+
+Les deux premiers exigent la promotion immédiate en rafle ; le troisième exige
+la règle du dernier pion. Ils servent donc aussi de tests de ces règles.
+
+### Notation (vue des blancs)
+
+Colonnes a à e de gauche à droite, rangées 1 à 5 de bas en haut, comme à
+l'écran quand les blancs sont en bas.
+
+- Déplacement : `b2-a2`.
+- Prise ou rafle : départ puis chaque case d'arrivée, séparés par `x` :
+  `c5xc3xc1xe1xe4`.
+- Schéma : 5 chaînes de 5 caractères, de la rangée 5 à la rangée 1.
+  `.` vide, `B` pion blanc, `N` pion noir, `b` dame blanche, `n` dame noire.
+
+### Ajouter un puzzle
+
+1. Dans `puzzle_catalog.dart`, écrire le schéma, les coups d'amorce (`history`),
+   le camp du joueur, l'objectif et l'arbre de solution (`PlayerTurn`,
+   `OpponentReply`, `PuzzleEnd`).
+2. Plusieurs coups acceptés pour une même étape = plusieurs entrées dans
+   `PlayerTurn`.
+3. Lancer `flutter test test/puzzles` : le vérificateur contrôle la légalité de
+   chaque coup, que chaque ligne atteint l'objectif, et qu'aucun coup absent de
+   l'arbre ne l'atteint aussi.
+
+Limite connue : un *leurre* (défense naturelle mais fautive de l'adversaire)
+n'est pas forcé. Le vérificateur prouve que la ligne marche si l'adversaire
+tombe dans le piège ; que le coup de provocation soit le bon relève de l'idée de
+l'auteur.
 
 ## Tests
 
@@ -160,8 +219,8 @@ flutter test
 Les tests couvrent notamment : prise obligatoire, prise libre (simple ou
 rafle), promotion en cours de rafle avec choix de la case d'arrivée, dame à
 longue portée, pièces prises qui bloquent le passage, nulle à un contre un,
-alignement par le centre au 3×3, et le fait que l'IA joue toujours un coup
-légal.
+alignement par le centre au 3×3, le comportement des trois niveaux de l'IA du
+3×3, la notation des coups, et la preuve de chaque puzzle par le moteur.
 
 **Règle du projet** : toute modification des règles s'accompagne d'un test qui
 reproduit la position en cause, dans son propre commit.
@@ -257,6 +316,9 @@ ou simplifier le splash (logo à plat, sans dégradé) pour gagner 1 à 2 Mo.
   `flutter pub deps | grep shared_preferences_android` n'affiche plus la
   version 2.5.0 en transitif.
 - **Taille de l'APK** proche du budget : mesurer avant chaque ajout lourd.
+- **Les puzzles dépendent des règles** (promotion immédiate en rafle, règle du
+  dernier pion, retrait des pièces prises). Si l'une change, `flutter test`
+  nomme les puzzles à corriger.
 
 ## Correctifs appliqués
 
@@ -321,11 +383,15 @@ presque de taille.
 
 ## Feuille de route
 
-- Remplacer les pions dessinés par les images du projet (un seul fichier à
-  modifier : `lib/features/game/widgets/piece_view.dart`).
-- Publicité (AdMob) derrière `AdService`, avec mesure de l'impact sur la taille.
-- Sons.
-- Rejeu des parties terminées, défis.
+1. **Défis (puzzles)** : extraire la sélection des coups et le plateau pour les
+   réutiliser (jalon 2), puis écran de puzzle et onglet *Défis* (jalons 3 et 4),
+   outil de génération de candidats (jalon 5), nouveaux puzzles (jalon 6).
+2. Remplacer les pions dessinés par les images du projet (un seul fichier à
+   modifier : `lib/features/game/widgets/piece_view.dart`).
+3. Solidité avant publication : écran d'erreur au démarrage, intégration
+   continue, nouvel identifiant d'application, signature.
+4. Publicité (AdMob) derrière `AdService`, avec mesure de l'impact sur la taille.
+5. Sons, rejeu des parties terminées, mode analyse.
 
 ## Conventions
 
