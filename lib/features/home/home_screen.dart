@@ -2,6 +2,7 @@ import 'dart:math' as math;
 
 import 'package:damier/app/theme/app_theme.dart';
 import 'package:damier/app/theme/board_themes.dart';
+import 'package:damier/core/puzzles/puzzle_catalog.dart';
 import 'package:damier/core/variants/variant.dart';
 import 'package:damier/features/game/game_config.dart';
 import 'package:damier/features/game/widgets/mini_board.dart';
@@ -84,7 +85,17 @@ class _HomeScreenState extends State<HomeScreen> {
                 ),
                 const SizedBox(height: 12),
               ],
-              const SizedBox(height: 8),
+              ListenableBuilder(
+                listenable: services.puzzles,
+                builder: (context, _) => _PuzzlesCard(
+                  solved: PuzzleCatalog.all
+                      .where((p) => services.puzzles.isSolved(p.id))
+                      .length,
+                  total: PuzzleCatalog.all.length,
+                  onTap: () => context.push<void>('/puzzles'),
+                ),
+              ),
+              const SizedBox(height: 20),
               services.ads.banner(context),
             ],
           );
@@ -170,6 +181,45 @@ class _ResumeCard extends StatelessWidget {
               ],
             ),
           ),
+        ],
+      ),
+    );
+  }
+}
+
+class _PuzzlesCard extends StatelessWidget {
+  const _PuzzlesCard({
+    required this.solved,
+    required this.total,
+    required this.onTap,
+  });
+
+  final int solved;
+  final int total;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    return SurfaceCard(
+      onTap: onTap,
+      child: Row(
+        children: [
+          const Icon(Icons.extension_rounded, color: AppColors.amber, size: 34),
+          const SizedBox(width: 14),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                const Text('Défis', style: AppText.title),
+                const SizedBox(height: 2),
+                Text(
+                  'Trouvez la combinaison, $solved sur $total réussis',
+                  style: AppText.caption,
+                ),
+              ],
+            ),
+          ),
+          const Icon(Icons.chevron_right_rounded, color: AppColors.ivoryDim),
         ],
       ),
     );

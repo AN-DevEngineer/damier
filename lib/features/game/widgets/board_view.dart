@@ -254,6 +254,24 @@ class _BoardViewState extends State<BoardView>
       ));
     }
 
+    // Case désignée par un indice (puzzles).
+    for (final hint in c.targets) {
+      if (!hint.isHint) continue;
+      children.add(square(
+        hint.position,
+        Center(
+          child: Container(
+            width: cell * 0.66,
+            height: cell * 0.66,
+            decoration: BoxDecoration(
+              shape: BoxShape.circle,
+              border: Border.all(color: AppColors.amber, width: 4),
+            ),
+          ),
+        ),
+      ));
+    }
+
     // Animation du coup qui vient d'être joué.
     if (playing != null) {
       children.add(

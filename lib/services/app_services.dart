@@ -1,5 +1,6 @@
 import 'package:damier/services/ads/ad_service.dart';
 import 'package:damier/services/game_storage.dart';
+import 'package:damier/services/puzzle_progress_service.dart';
 import 'package:damier/services/settings_service.dart';
 import 'package:damier/services/stats_service.dart';
 import 'package:flutter/widgets.dart';
@@ -12,12 +13,14 @@ class AppServices {
     required this.stats,
     required this.storage,
     required this.ads,
+    required this.puzzles,
   });
 
   final SettingsService settings;
   final StatsService stats;
   final GameStorage storage;
   final AdService ads;
+  final PuzzleProgressService puzzles;
 
   static Future<AppServices> load() async {
     final prefs = await SharedPreferences.getInstance();
@@ -26,6 +29,7 @@ class AppServices {
       stats: StatsService(prefs),
       storage: GameStorage(prefs),
       ads: const NoAdsService(),
+      puzzles: PuzzleProgressService(prefs),
     );
   }
 }

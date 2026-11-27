@@ -7,10 +7,17 @@ import 'package:flutter/foundation.dart';
 
 /// Une case proposée au joueur.
 class TargetHint {
-  const TargetHint(this.position, {required this.isCapture});
+  const TargetHint(
+    this.position, {
+    required this.isCapture,
+    this.isHint = false,
+  });
 
   final Position position;
   final bool isCapture;
+
+  /// Case désignée par un indice (puzzles) : le plateau la met en évidence.
+  final bool isHint;
 }
 
 /// Tout ce que le plateau (`BoardView`) lit et envoie.
